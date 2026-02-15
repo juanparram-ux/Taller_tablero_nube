@@ -18,20 +18,34 @@ server = app.server
 app.config.suppress_callback_exceptions = True
 
 
-# Load data from csv
 def load_data():
-    # To do: Completar la función
-    pass
+    df = pd.read_csv("datos_energia.csv")
 
+    # Convertir la columna de tiempo a datetime
+    df["time"] = pd.to_datetime(df["time"])
 
+    # Usar el tiempo como índice
+    df.set_index("time", inplace=True)
+
+    return df
+
+    
 # Cargar datos
 data = load_data()
 
 
 # Graficar serie
 def plot_series(data, initial_date, proy):
+
     data_plot = data.loc[initial_date:]
-    data_plot = data_plot[:-(120-proy)]
+
+    # Evitar cortes inválidos
+    if proy < 120:
+        data_plot = data_plot.iloc[:len(data_plot) - (120 - proy)]
+
+    # Si queda vacío, no intentar graficar
+    if data_plot.empty:
+        return go.Figure()
 
     fig = go.Figure([
         go.Scatter(
@@ -53,7 +67,6 @@ def plot_series(data, initial_date, proy):
             x=data_plot.index,
             y=data_plot['Upper bound'],
             mode='lines',
-            marker=dict(color="#444"),
             line=dict(width=0),
             showlegend=False
         ),
@@ -61,14 +74,24 @@ def plot_series(data, initial_date, proy):
             name='Lower Bound',
             x=data_plot.index,
             y=data_plot['Lower bound'],
-            marker=dict(color="#444"),
-            line=dict(width=0),
             mode='lines',
-            fillcolor="rgba(242, 255, 251, 0.3)",
             fill='tonexty',
+            fillcolor="rgba(242, 255, 251, 0.3)",
+            line=dict(width=0),
             showlegend=False
         )
     ])
+
+    fig.update_layout(
+        yaxis_title='Demanda total [MW]',
+        hovermode="x",
+        paper_bgcolor='rgba(0,0,0,0)',
+        plot_bgcolor='rgba(0,0,0,0)',
+        font_color="#2cfec1"
+    )
+
+    return fig
+
 
     fig.update_layout(
         legend=dict(
@@ -79,10 +102,7 @@ def plot_series(data, initial_date, proy):
             x=1
         ),
         yaxis_title='Demanda total [MW]',
-        hovermode="x"
-    )
-
-    fig.update_layout(
+        hovermode="x",
         paper_bgcolor='rgba(0,0,0,0)',
         plot_bgcolor='rgba(0,0,0,0)',
         font_color="#2cfec1"
@@ -120,117 +140,74 @@ def generate_control_card():
             html.P("Seleccionar fecha y hora inicial:"),
 
             html.Div(
-                id="componentes-fecha-inicial",
                 children=[
-                    html.Div(
-                        id="componente-fecha",
-                        children=[
-                            dcc.DatePickerSingle(
-                                id='datepicker-inicial',
-                                min_date_allowed=min(data.index.date),
-                                max_date_allowed=max(data.index.date),
-                                initial_visible_month=min(data.index.date),
-                                date=max(data.index.date)-dt.timedelta(days=7)
-                            )
-                        ],
-                        style=dict(width='30%')
+                    dcc.DatePickerSingle(
+                        id='datepicker-inicial',
+                        min_date_allowed=min(data.index.date),
+                        max_date_allowed=max(data.index.date),
+                        initial_visible_month=min(data.index.date),
+                        date=max(data.index.date) - dt.timedelta(days=7)
                     ),
-
-                    html.P(" ", style=dict(width='5%', textAlign='center')),
-
-                    html.Div(
-                        id="componente-hora",
-                        children=[
-                            dcc.Dropdown(
-                                id="dropdown-hora-inicial-hora",
-                                options=[{"label": i, "value": i} for i in np.arange(0,25)],
-                                value=pd.to_datetime(
-                                    max(data.index)-dt.timedelta(days=7)
-                                ).hour,
-                            )
-                        ],
-                        style=dict(width='20%')
+                    dcc.Dropdown(
+                        id="dropdown-hora-inicial-hora",
+                        options=[{"label": i, "value": i} for i in np.arange(0, 25)],
+                        value=pd.to_datetime(
+                            max(data.index) - dt.timedelta(days=7)
+                        ).hour,
+                        style={"width": "40%"}
                     ),
                 ],
-                style=dict(display='flex')
+                style={"display": "flex", "gap": "20px"}
             ),
 
             html.Br(),
 
-            html.Div(
-                id="campo-slider",
-                children=[
-                    html.P("Ingrese horas a proyectar:"),
-                    dcc.Slider(
-                        id="slider-proyeccion",
-                        min=0,
-                        max=119,
-                        step=1,
-                        value=0,
-                        marks=None,
-                        tooltip={"placement": "bottom", "always_visible": True},
-                    )
-                ]
+            html.P("Ingrese horas a proyectar:"),
+            dcc.Slider(
+                id="slider-proyeccion",
+                min=0,
+                max=119,
+                step=1,
+                value=0,
+                marks=None,
+                tooltip={"placement": "bottom", "always_visible": True},
             )
         ]
     )
 
 
 app.layout = html.Div(
-    id="app-container",
     children=[
-
         html.Div(
-            id="left-column",
-            className="four columns",
-            children=[description_card(), generate_control_card()]
-            + [
-                html.Div(
-                    ["initial child"],
-                    id="output-clientside",
-                    style={"display": "none"}
-                )
-            ],
+            children=[description_card(), generate_control_card()],
+            style={"width": "30%", "display": "inline-block", "verticalAlign": "top"}
         ),
-
         html.Div(
-            id="right-column",
-            className="eight columns",
             children=[
-                html.Div(
-                    id="model_graph",
-                    children=[
-                        html.B("Demanda energética total en Austria [MW]"),
-                        html.Hr(),
-                        dcc.Graph(id="plot_series")
-                    ],
-                ),
+                html.B("Demanda energética total en Austria [MW]"),
+                html.Hr(),
+                dcc.Graph(id="plot_series")
             ],
-        ),
-    ],
+            style={"width": "68%", "display": "inline-block"}
+        )
+    ]
 )
 
 
 @app.callback(
-    Output(component_id="plot_series", component_property="figure"),
+    Output("plot_series", "figure"),
     [
-        Input(component_id="datepicker-inicial", component_property="date"),
-        Input(component_id="dropdown-hora-inicial-hora", component_property="value"),
-        Input(component_id="slider-proyeccion", component_property="value")
+        Input("datepicker-inicial", "date"),
+        Input("dropdown-hora-inicial-hora", "value"),
+        Input("slider-proyeccion", "value")
     ]
 )
 def update_output_div(date, hour, proy):
 
-    if ((date is not None) & (hour is not None) & (proy is not None)):
-        hour = str(hour)
-        minute = str(0)
-
-        initial_date = date + " " + hour + ":" + minute
-        initial_date = pd.to_datetime(initial_date, format="%Y-%m-%d %H:%M")
-
-        plot = plot_series(data, initial_date, int(proy))
-        return plot
+    if date is not None and hour is not None and proy is not None:
+        initial_date = pd.to_datetime(f"{date} {hour}:00")
+        return plot_series(data, initial_date, int(proy))
 
 
 if __name__ == "__main__":
-    app.run_server(debug=True)
+    app.run(debug=True)
